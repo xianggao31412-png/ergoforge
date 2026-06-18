@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ERGOFORGE · 3D 家具人体工学工作台</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{
+    --bg:#0E1217; --vp:#0B0F14; --panel:#161B22; --surface:#1C232D; --surface-2:#222B36;
+    --line:#2A323D; --line-soft:#222a34;
+    --text:#E6EDF3; --muted:#8B96A5; --faint:#5C6675;
+    --cyan:#5BC8E0; --cyan-dim:#2d6b78;
+    --good:#3FB950; --warn:#E3A008; --bad:#F85149; --info:#58A6FF;
+    --amber:#F0A93B;
+    --mono:ui-monospace,'SF Mono','Cascadia Code','JetBrains Mono',Consolas,monospace;
+    --sans:'Inter',system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+    --r:8px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:var(--bg);color:var(--text);font-family:var(--sans);
+    font-size:13px;line-height:1.45;overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;color:inherit;cursor:pointer}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#2c343f;border-radius:6px}
+  ::-webkit-scrollbar-thumb:hover{background:#3a4350}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  /* ---------- layout ---------- */
+  #app{display:grid;grid-template-rows:auto 1fr;height:100%}
+  #topbar{
+    display:flex;align-items:center;gap:14px;padding:0 14px;height:50px;
+    background:linear-gradient(180deg,#171d25,#12161c);
+    border-bottom:1px solid var(--line);z-index:20;
+  }
+  .brand{display:flex;align-items:baseline;gap:9px;user-select:none}
+  .brand .mark{
+    font-family:var(--mono);font-weight:700;letter-spacing:.14em;font-size:15px;
+    color:var(--text);
+  }
+  .brand .mark b{color:var(--amber)}
+  .brand .sub{font-size:11px;color:var(--faint);letter-spacing:.02em}
+  .topbar-spacer{flex:1}
+  .tgroup{display:flex;align-items:center;gap:6px}
+  .seg{
+    display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#10151b;
+  }
+  .seg button{
+    background:transparent;border:0;padding:6px 10px;font-size:12px;color:var(--muted);
+    border-right:1px solid var(--line);white-space:nowrap;
+  }
+  .seg button:last-child{border-right:0}
+  .seg button.on{background:var(--surface-2);color:var(--text)}
+  .seg button:hover:not(.on){color:var(--text);background:#1a212a}
+  .tbtn{
+    background:#1a212a;border:1px solid var(--line);border-radius:7px;padding:7px 11px;
+    font-size:12px;color:var(--text);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  }
+  .tbtn:hover{border-color:#3b4654;background:#1f2832}
+  .tbtn.accent{background:rgba(240,169,59,.12);border-color:rgba(240,169,59,.4);color:var(--amber)}
+  .tbtn.accent:hover{background:rgba(240,169,59,.18)}
+
+  #main{display:grid;grid-template-columns:280px 1fr 340px;min-height:0}
+  .col{min-height:0;display:flex;flex-direction:column;background:var(--panel)}
+  #left{border-right:1px solid var(--line)}
+  #right{border-left:1px solid var(--line)}
+  #center{background:var(--vp);position:relative}
+  #viewport{position:absolute;inset:0}
+  .scroll{overflow-y:auto;overflow-x:hidden;flex:1;padding:12px 12px 30px}
+
+  .phead{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:11px 12px;border-bottom:1px solid var(--line);background:#13181f;
+  }
+  .phead .ttl{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+  .phead .cnt{font-family:var(--mono);font-size:11px;color:var(--faint)}
+
+  /* ---------- parts list ---------- */
+  .plist{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+  .pitem{
+    display:flex;align-items:center;gap:9px;padding:8px 9px;border:1px solid var(--line-soft);
+    border-radius:7px;background:var(--surface);
+  }
+  .pitem:hover{border-color:#3a4450}
+  .pitem.sel{border-color:var(--cyan);background:#16242a;box-shadow:0 0 0 1px var(--cyan) inset}
+  .pitem .sw{width:14px;height:14px;border-radius:4px;flex:0 0 auto;border:1px solid rgba(255,255,255,.12)}
+  .pitem .nm{flex:1;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pitem .rl{font-family:var(--mono);font-size:10px;color:var(--faint);padding:2px 5px;border:1px solid var(--line);border-radius:4px;white-space:nowrap}
+  .pitem .x{color:var(--faint);font-size:14px;width:18px;text-align:center;border:0;background:transparent;border-radius:4px}
+  .pitem .x:hover{color:var(--bad);background:#241a1a}
+
+  .addrow{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:6px}
+  .addbtn{
+    border:1px dashed var(--line);background:#141a21;border-radius:7px;padding:8px 6px;
+    font-size:11.5px;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px;
+  }
+  .addbtn:hover{color:var(--text);border-color:#3b4654;background:#191f27}
+
+  /* ---------- property editor ---------- */
+  .section{margin-top:14px}
+  .slabel{
+    font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--faint);
+    text-transform:uppercase;margin:0 0 8px;display:flex;align-items:center;gap:8px;
+  }
+  .slabel::after{content:"";flex:1;height:1px;background:var(--line-soft)}
+  .field{margin-bottom:9px}
+  .field>label{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}
+  .num{display:flex;align-items:center;gap:8px}
+  .num input[type=range]{flex:1;-webkit-appearance:none;height:4px;border-radius:3px;background:#2a333e;outline:none}
+  .num input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--cyan);border:2px solid #0c2228;cursor:pointer}
+  .num input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--cyan);border:2px solid #0c2228;cursor:pointer}
+  .num .val{font-family:var(--mono);font-size:12px;min-width:54px;text-align:right;color:var(--text)}
+  input[type=text],input[type=number],select{
+    width:100%;background:#10151b;border:1px solid var(--line);border-radius:6px;color:var(--text);
+    padding:7px 9px;font-size:12px;font-family:var(--sans);
+  }
+  input:focus,select:focus{outline:none;border-color:var(--cyan)}
+  select{font-family:var(--sans);cursor:pointer}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+  .axislab{font-family:var(--mono);font-size:10px;color:var(--faint);text-align:center;margin-bottom:3px}
+
+  /* material swatches */
+  .mats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .mat{aspect-ratio:1;border-radius:7px;border:1px solid var(--line);cursor:pointer;position:relative;overflow:hidden}
+  .mat:hover{transform:translateY(-1px)}
+  .mat.on{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)}
+  .mat .tip{
+    position:absolute;left:0;right:0;bottom:0;font-size:8.5px;font-family:var(--mono);
+    background:rgba(0,0,0,.55);color:#fff;text-align:center;padding:1px 0;opacity:0;transition:.12s;
+  }
+  .mat:hover .tip{opacity:1}
+
+  .empty{color:var(--faint);font-size:12px;text-align:center;padding:26px 10px;border:1px dashed var(--line-soft);border-radius:8px}
+
+  /* viewport overlays */
+  .vp-hint{
+    position:absolute;left:12px;bottom:12px;font-family:var(--mono);font-size:10.5px;color:var(--faint);
+    background:rgba(11,15,20,.72);border:1px solid var(--line);border-radius:6px;padding:6px 9px;pointer-events:none;
+    line-height:1.7;backdrop-filter:blur(2px);
+  }
+  .vp-hint b{color:var(--muted)}
+  .vp-badge{
+    position:absolute;right:12px;top:12px;display:flex;gap:7px;
+  }
+  .vp-toggle{
+    font-family:var(--mono);font-size:11px;background:rgba(11,15,20,.72);border:1px solid var(--line);
+    color:var(--muted);border-radius:6px;padding:6px 10px;display:inline-flex;align-items:center;gap:6px;backdrop-filter:blur(2px);
+  }
+  .vp-toggle.on{color:var(--cyan);border-color:var(--cyan-dim)}
+  .vp-toggle .dot{width:7px;height:7px;border-radius:50%;background:#3a4450}
+  .vp-toggle.on .dot{background:var(--cyan)}
+  /* direct-manipulation canvas: kill native scroll/zoom on touch so finger-drag edits the model */
+  #viewport canvas{touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab}
+  #viewport.cur-grab canvas{cursor:grab}
+  #viewport.cur-grabbing canvas{cursor:grabbing}
+  #viewport.cur-move canvas{cursor:move}
+  #viewport.cur-resize canvas{cursor:nwse-resize}
+
+  /* ---------- ergonomics panel ---------- */
+  .human-ctl{display:flex;flex-direction:column;gap:10px}
+  .gauge-wrap{display:flex;align-items:center;gap:14px;padding:14px;border:1px solid var(--line);border-radius:10px;background:linear-gradient(160deg,#171d25,#13181f)}
+  .gauge{position:relative;width:92px;height:92px;flex:0 0 auto}
+  .gauge svg{transform:rotate(-90deg)}
+  .gauge .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .gauge .score{font-family:var(--mono);font-size:26px;font-weight:700;line-height:1}
+  .gauge .smax{font-family:var(--mono);font-size:9px;color:var(--faint);margin-top:2px;letter-spacing:.1em}
+  .verdict .vt{font-size:13px;font-weight:600;margin-bottom:4px}
+  .verdict .vd{font-size:11.5px;color:var(--muted)}
+
+  .bodymap-wrap{display:flex;gap:10px;align-items:flex-start;margin-top:14px}
+  .bodymap{flex:0 0 132px}
+  .legend{display:flex;flex-direction:column;gap:7px;font-size:11px;color:var(--muted);padding-top:6px}
+  .legend .li{display:flex;align-items:center;gap:7px}
+  .legend .ld{width:11px;height:11px;border-radius:3px}
+  .zone{cursor:pointer;transition:fill .25s, opacity .15s}
+  .zone:hover{opacity:.8}
+  .zone-label{font-family:var(--mono);font-size:7px;fill:var(--faint)}
+
+  .findings{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+  .finding{border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface)}
+  .finding .fh{display:flex;align-items:center;gap:9px;padding:9px 11px}
+  .finding .pill{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+  .finding .pn{font-size:12.5px;font-weight:600;flex:1}
+  .finding .ps{font-family:var(--mono);font-size:10px;padding:2px 6px;border-radius:5px;letter-spacing:.06em}
+  .finding .fb{padding:0 11px 10px;font-size:11.5px;color:var(--muted);line-height:1.55}
+  .finding .fmetric{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin-top:5px;display:flex;flex-wrap:wrap;gap:4px 12px}
+  .finding .fmetric b{color:var(--text);font-weight:600}
+
+  .recs{margin-top:14px;border:1px solid var(--line);border-radius:10px;background:#13181f;overflow:hidden}
+  .recs .rh{padding:10px 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;display:flex;align-items:center;gap:8px}
+  .recs ul{list-style:none;margin:0;padding:8px 12px 12px}
+  .recs li{display:flex;gap:9px;padding:6px 0;border-bottom:1px solid var(--line-soft);font-size:12px}
+  .recs li:last-child{border-bottom:0}
+  .recs li .ix{font-family:var(--mono);color:var(--amber);font-size:11px;flex:0 0 auto;margin-top:1px}
+  .recs li .rt{color:var(--text)}
+  .recs li .rt b{color:var(--cyan);font-family:var(--mono);font-weight:600}
+
+  .runbtn{
+    width:100%;border:1px solid rgba(91,200,224,.4);background:rgba(91,200,224,.12);color:var(--cyan);
+    border-radius:9px;padding:11px;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;
+    letter-spacing:.02em;
+  }
+  .runbtn:hover{background:rgba(91,200,224,.2)}
+  .status-good{background:rgba(63,185,80,.14);color:var(--good)}
+  .status-warn{background:rgba(227,160,8,.16);color:var(--warn)}
+  .status-bad{background:rgba(248,81,73,.16);color:var(--bad)}
+  .status-na{background:rgba(139,150,165,.14);color:var(--muted)}
+
+  .hint-sm{font-size:11px;color:var(--faint);margin-top:8px;line-height:1.5}
+  .kbd{font-family:var(--mono);font-size:10px;background:#10151b;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--muted)}
+
+  @media (max-width:1100px){
+    #main{grid-template-columns:1fr}
+    .col{height:auto}
+    #left,#right{border:0;border-top:1px solid var(--line)}
+    #center{height:52vh;min-height:340px}
+    #app{overflow-y:auto;height:auto;min-height:100%}
+    body{overflow:auto}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TOPBAR -->
+  <div id="topbar">
+    <div class="brand">
+      <span class="mark">ERGO<b>FORGE</b></span>
+      <span class="sub" data-i="subtitle">3D 家具人体工学工作台</span>
+    </div>
+    <div class="topbar-spacer"></div>
+
+    <div class="tgroup">
+      <span class="sub" style="margin-right:2px" data-i="usecase">场景</span>
+      <div class="seg" id="useseg">
+        <button data-use="office" class="on" data-i="use_office">办公</button>
+        <button data-use="dining" data-i="use_dining">餐椅</button>
+        <button data-use="lounge" data-i="use_lounge">休闲</button>
+      </div>
+    </div>
+
+    <button class="tbtn" id="btnTemplates"><span>◳</span><span data-i="templates">模板</span></button>
+    <button class="tbtn" id="btnExport"><span>↧</span><span data-i="export">导出</span></button>
+    <div class="seg" id="langseg">
+      <button data-lang="zh" class="on">中</button>
+      <button data-lang="en">EN</button>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div id="main">
+    <!-- LEFT: builder -->
+    <div class="col" id="left">
+      <div class="phead">
+        <span class="ttl" data-i="builder">构件 BUILDER</span>
+        <span class="cnt" id="partCount">0</span>
+      </div>
+      <div class="scroll">
+        <div class="addrow">
+          <button class="addbtn" data-add="box"><span>▭</span><span data-i="add_box">板/方块</span></button>
+          <button class="addbtn" data-add="cylinder"><span>◯</span><span data-i="add_cyl">圆柱/腿</span></button>
+          <button class="addbtn" data-add="sphere"><span>●</span><span data-i="add_sph">球/脚</span></button>
+          <button class="addbtn" data-add="cone"><span>▲</span><span data-i="add_cone">锥形</span></button>
+        </div>
+
+        <div class="plist" id="partList"></div>
+
+        <div id="editor"></div>
+      </div>
+    </div>
+
+    <!-- CENTER: 3D -->
+    <div class="col" id="center">
+      <div id="viewport"></div>
+      <div class="vp-badge">
+        <button class="vp-toggle on" id="tgEdit"><span class="dot"></span><span data-i="editmode">拖拽编辑</span></button>
+        <button class="vp-toggle on" id="tgHuman"><span class="dot"></span><span data-i="human">模拟人</span></button>
+        <button class="vp-toggle on" id="tgGrid"><span class="dot"></span><span data-i="grid">网格</span></button>
+      </div>
+      <div class="vp-hint">
+        <span data-i="hint_move"><b>拖拽构件</b> 移动</span> · <span data-i="hint_resize"><b>拖拽控制点</b> 缩放</span> · <span data-i="hint_rotate"><b>空白处拖拽</b> 旋转</span> · <span data-i="hint_zoom"><b>滚轮/双指</b> 缩放</span>
+      </div>
+    </div>
+
+    <!-- RIGHT: ergonomics -->
+    <div class="col" id="right">
+      <div class="phead">
+        <span class="ttl" data-i="ergonomics">人体工学诊断 ERGONOMICS</span>
+      </div>
+      <div class="scroll">
+        <div class="human-ctl">
+          <div class="field" style="margin-bottom:2px">
+            <label data-i="model_height">模拟人身高</label>
+            <div class="num">
+              <input type="range" id="hHeight" min="140" max="200" step="1" value="170">
+              <span class="val" id="hHeightV">170 cm</span>
+            </div>
+          </div>
+          <button class="runbtn" id="btnRun"><span>⊹</span><span data-i="run">运行人体工学检测</span></button>
+        </div>
+
+        <div id="results"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   ERGOFORGE — 3D Furniture Ergonomics Workbench
+   Built with the LOOP method: Layout → Operate → Observe → Polish
+   ========================================================================= */
+
+/* ----------------------------- i18n --------------------------------------- */
+const I18N = {
+  zh:{
+    subtitle:"3D 家具人体工学工作台", usecase:"场景", use_office:"办公", use_dining:"餐椅", use_lounge:"休闲",
+    templates:"模板", export:"导出", builder:"构件 BUILDER", ergonomics:"人体工学诊断 ERGONOMICS",
+    add_box:"板/方块", add_cyl:"圆柱/腿", add_sph:"球/脚", add_cone:"锥形",
+    human:"模拟人", grid:"网格", model_height:"模拟人身高", run:"运行人体工学检测",
+    hint_rotate:"<b>空白处拖拽</b> 旋转", hint_zoom:"<b>滚轮/双指</b> 缩放", hint_pan:"<b>右键</b> 平移", hint_pick:"<b>点击</b> 选构件",
+    hint_move:"<b>拖拽构件</b> 移动", hint_resize:"<b>拖拽控制点</b> 缩放", editmode:"拖拽编辑",
+    dims:"尺寸", transform:"位置 / 旋转", material:"材料", role:"功能角色", name:"名称",
+    width:"宽", height:"高", depth:"深", radius:"半径", recline:"靠背后仰角",
+    no_sel:"未选中构件 — 在上方列表点击，或在视口中点击模型", no_part:"还没有构件。点击上方按钮添加，或载入一个模板。",
+    rec_title:"结构改进建议", findings_none:"运行检测后将在此显示逐部位舒适性评估。",
+    verdict_label:"舒适度评分",
+    role_seat:"座面", role_back:"靠背", role_arm:"扶手", role_leg:"腿/支撑", role_top:"桌面", role_head:"头枕", role_foot:"脚凳", role_decor:"装饰/其它",
+    legend_good:"良好", legend_warn:"需注意", legend_bad:"问题", legend_na:"未评估",
+    z_neck:"颈/头", z_shoulder:"肩", z_uback:"上背", z_lumbar:"腰", z_hip:"臀", z_thigh:"大腿", z_knee:"膝", z_leg:"小腿/足", z_elbow:"肘/前臂", z_wrist:"手腕",
+    need_seat:"未检测到“座面”角色的构件 — 请把座板的功能角色设为“座面”，检测引擎才能测量座高、座深等关键尺寸。",
+    save_json:"保存设计 (.json)", load_json:"载入设计 (.json)", snapshot:"导出视口截图 (.png)", reset:"清空重建",
+    measured:"实测", ideal:"理想", delta:"偏差", range:"建议区间",
+    tpl_office:"人体工学办公椅", tpl_dining:"餐椅", tpl_lounge:"休闲躺椅", tpl_stool:"高脚凳", tpl_deskset:"办公桌+椅",
+    pick_tpl:"选择起始模板",
+  },
+  en:{
+    subtitle:"3D Furniture Ergonomics Workbench", usecase:"Use", use_office:"Office", use_dining:"Dining", use_lounge:"Lounge",
+    templates:"Templates", export:"Export", builder:"BUILDER", ergonomics:"ERGONOMICS",
+    add_box:"Panel/Box", add_cyl:"Cylinder/Leg", add_sph:"Sphere/Foot", add_cone:"Cone",
+    human:"Mannequin", grid:"Grid", model_height:"Mannequin height", run:"Run ergonomic check",
+    hint_rotate:"<b>Drag empty</b> rotate", hint_zoom:"<b>Scroll/pinch</b> zoom", hint_pan:"<b>Right-drag</b> pan", hint_pick:"<b>Click</b> select",
+    hint_move:"<b>Drag part</b> move", hint_resize:"<b>Drag handles</b> resize", editmode:"Drag-edit",
+    dims:"Dimensions", transform:"Position / Rotation", material:"Material", role:"Function role", name:"Name",
+    width:"W", height:"H", depth:"D", radius:"Radius", recline:"Backrest recline",
+    no_sel:"No part selected — pick one from the list above, or click a model in the viewport.", no_part:"No parts yet. Add one above, or load a template.",
+    rec_title:"Construction suggestions", findings_none:"Run the check to see per-body-part comfort findings here.",
+    verdict_label:"Comfort score",
+    role_seat:"Seat", role_back:"Backrest", role_arm:"Armrest", role_leg:"Leg/Support", role_top:"Tabletop", role_head:"Headrest", role_foot:"Footrest", role_decor:"Decor/Other",
+    legend_good:"Good", legend_warn:"Caution", legend_bad:"Problem", legend_na:"Not assessed",
+    z_neck:"Neck", z_shoulder:"Shoulder", z_uback:"Upper back", z_lumbar:"Lumbar", z_hip:"Hips", z_thigh:"Thighs", z_knee:"Knees", z_leg:"Legs/Feet", z_elbow:"Elbow/Forearm", z_wrist:"Wrists",
+    need_seat:'No part is tagged "Seat" — set a panel\'s function role to "Seat" so the engine can measure seat height, depth and width.',
+    save_json:"Save design (.json)", load_json:"Load design (.json)", snapshot:"Snapshot viewport (.png)", reset:"Clear & rebuild",
+    measured:"meas", ideal:"ideal", delta:"Δ", range:"range",
+    tpl_office:"Ergonomic office chair", tpl_dining:"Dining chair", tpl_lounge:"Lounge recliner", tpl_stool:"Bar stool", tpl_deskset:"Desk + chair",
+    pick_tpl:"Pick a starting template",
+  }
+};
+let LANG = "zh";
+const t = k => (I18N[LANG][k] ?? I18N.zh[k] ?? k);
+
+/* --------------------------- materials catalog ---------------------------- */
+const MATERIALS = [
+  {id:"oak",       cn:"橡木",   en:"Oak",       color:"#C8A26B", rough:.82, metal:0, op:1, type:"wood"},
+  {id:"walnut",    cn:"胡桃木", en:"Walnut",    color:"#5A3A22", rough:.8,  metal:0, op:1, type:"wood"},
+  {id:"pine",      cn:"松木",   en:"Pine",      color:"#E0C9A0", rough:.85, metal:0, op:1, type:"wood"},
+  {id:"birch",     cn:"桦木",   en:"Birch",     color:"#E3D2B0", rough:.78, metal:0, op:1, type:"wood"},
+  {id:"steel",     cn:"钢",     en:"Steel",     color:"#9AA3AD", rough:.35, metal:1, op:1, type:"metal"},
+  {id:"aluminum",  cn:"铝",     en:"Aluminum",  color:"#C7CDD4", rough:.25, metal:1, op:1, type:"metal"},
+  {id:"brass",     cn:"黄铜",   en:"Brass",     color:"#C9A24B", rough:.3,  metal:1, op:1, type:"metal"},
+  {id:"blkleather",cn:"黑皮革", en:"Blk leather",color:"#212126",rough:.42, metal:0, op:1, type:"leather"},
+  {id:"brnleather",cn:"棕皮革", en:"Brn leather",color:"#6B4A33",rough:.46, metal:0, op:1, type:"leather"},
+  {id:"grayfab",   cn:"灰布",   en:"Gray fabric",color:"#6E7681",rough:.96, metal:0, op:1, type:"fabric"},
+  {id:"bluefab",   cn:"蓝布",   en:"Blue fabric",color:"#3E5C76",rough:.96, metal:0, op:1, type:"fabric"},
+  {id:"greenfab",  cn:"绿布",   en:"Green fabric",color:"#4B6650",rough:.96,metal:0, op:1, type:"fabric"},
+  {id:"whtplastic",cn:"白塑料", en:"White plastic",color:"#E6E8EB",rough:.5,metal:0, op:1, type:"plastic"},
+  {id:"blkplastic",cn:"黑塑料", en:"Black plastic",color:"#2A2E33",rough:.5,metal:0, op:1, type:"plastic"},
+  {id:"glass",     cn:"玻璃",   en:"Glass",     color:"#AEDBE0", rough:.08, metal:0, op:.32,type:"glass"},
+  {id:"mesh",      cn:"网布",   en:"Mesh",      color:"#4A5159", rough:.9,  metal:0, op:1, type:"mesh"},
+];
+const matById = id => MATERIALS.find(m=>m.id===id) || MATERIALS[0];
+
+/* ------------------------------- roles ------------------------------------ */
+const ROLES = ["seat","back","arm","leg","top","head","foot","decor"];
+const roleLabel = r => ({seat:t("role_seat"),back:t("role_back"),arm:t("role_arm"),leg:t("role_leg"),top:t("role_top"),head:t("role_head"),foot:t("role_foot"),decor:t("role_decor")}[r]||r);
+
+/* =========================== STATE ======================================== */
+let STATE = { parts:[], selId:null, useCase:"office", height:170, showHuman:true, showGrid:true, editMode:true, lastResult:null };
+let UID = 1;
+const nextId = ()=> "p"+(UID++);
+
+/* =========================== THREE.JS SCENE =============================== */
+let scene, camera, renderer, controls, raycaster, pointer;
+let furnitureGroup, humanGroup, gridHelper, floor, selBox, gizmoGroup;
+const meshById = new Map();
+
+function initThree(){
+  const vp = document.getElementById("viewport");
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0B0F14);
+  scene.fog = new THREE.Fog(0x0B0F14, 380, 760);
+
+  camera = new THREE.PerspectiveCamera(42, vp.clientWidth/vp.clientHeight, 1, 4000);
+  camera.position.set(115, 95, 170);
+
+  renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.setSize(vp.clientWidth, vp.clientHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (renderer.outputEncoding!==undefined) renderer.outputEncoding = THREE.sRGBEncoding;
+  vp.appendChild(renderer.domElement);
+
+  // lights
+  scene.add(new THREE.HemisphereLight(0xbcc8d6, 0x10151b, 0.55));
+  const amb = new THREE.AmbientLight(0xffffff, 0.25); scene.add(amb);
+  const key = new THREE.DirectionalLight(0xffffff, 0.95);
+  key.position.set(120, 200, 150);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048,2048);
+  const d=260; key.shadow.camera.left=-d; key.shadow.camera.right=d; key.shadow.camera.top=d; key.shadow.camera.bottom=-d;
+  key.shadow.camera.near=10; key.shadow.camera.far=700; key.shadow.bias=-0.0004;
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0x8fb4d6, 0.3); fill.position.set(-140,90,-60); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xf0c98a, 0.25); rim.position.set(-40,60,-180); scene.add(rim);
+
+  // floor
+  const floorMat = new THREE.MeshStandardMaterial({color:0x121821, roughness:.95, metalness:0});
+  floor = new THREE.Mesh(new THREE.PlaneGeometry(2000,2000), floorMat);
+  floor.rotation.x = -Math.PI/2; floor.position.y = 0; floor.receiveShadow = true;
+  scene.add(floor);
+
+  gridHelper = new THREE.GridHelper(600, 60, 0x2a3340, 0x1b232c);
+  gridHelper.position.y = 0.2;
+  scene.add(gridHelper);
+
+  furnitureGroup = new THREE.Group(); scene.add(furnitureGroup);
+  humanGroup = new THREE.Group(); scene.add(humanGroup);
+
+  // selection box
+  selBox = new THREE.BoxHelper(new THREE.Object3D(), 0x5BC8E0);
+  selBox.visible = false; scene.add(selBox);
+
+  // transform gizmo (move + resize handles) — rendered on top of everything
+  gizmoGroup = new THREE.Group(); gizmoGroup.visible = false; scene.add(gizmoGroup);
+
+  raycaster = new THREE.Raycaster();
+  pointer = new THREE.Vector2();
+
+  controls = new OrbitCam(camera, renderer.domElement, new THREE.Vector3(0,42,0));
+
+  renderer.domElement.style.touchAction = "none";   // finger-drag edits, never scrolls the page
+  window.addEventListener("resize", onResize);
+  setupInput();
+  animate();
+}
+
+function onResize(){
+  const vp = document.getElementById("viewport");
+  if(!vp.clientWidth) return;
+  camera.aspect = vp.clientWidth/vp.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(vp.clientWidth, vp.clientHeight);
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  controls.update();
+  const m = meshById.get(STATE.selId);
+  if(selBox.visible){
+    if(m){ selBox.setFromObject(m); } else { selBox.visible=false; }
+  }
+  if(gizmoGroup.visible){
+    if(m && !MANIP.active) syncGizmo(m);          // don't fight an in-progress drag
+    scaleGizmoToView();
+  }
+  renderer.render(scene, camera);
+}
+
+/* ----------------------- orbit camera (math only) ------------------------- */
+/* Listeners live in the unified InputController so camera + part-editing never fight. */
+function OrbitCam(cam, dom, target){
+  this.cam=cam; this.dom=dom; this.target=target.clone();
+  const off = cam.position.clone().sub(target);
+  this.radius = off.length();
+  this.theta = Math.atan2(off.x, off.z);
+  this.phi = Math.acos(Math.min(1,Math.max(-1, off.y/this.radius)));
+  this.minR=40; this.maxR=900; this.minPhi=0.12; this.maxPhi=Math.PI-0.12;
+
+  this.rotate=function(dx,dy){
+    this.theta -= dx*0.006; this.phi -= dy*0.006;
+    this.phi = Math.min(this.maxPhi, Math.max(this.minPhi, this.phi));
+  };
+  this.dolly=function(factor){
+    this.radius *= factor;
+    this.radius = Math.min(this.maxR, Math.max(this.minR, this.radius));
+  };
+  this.pan=function(dx,dy){
+    const f = this.radius*0.0016;
+    const fwd = new THREE.Vector3().subVectors(this.target, this.cam.position).normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, this.cam.up).normalize();
+    const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+    this.target.addScaledVector(right, -dx*f);
+    this.target.addScaledVector(up, dy*f);
+  };
+  this.update=function(){
+    const s=Math.sin(this.phi);
+    this.cam.position.set(
+      this.target.x + this.radius*s*Math.sin(this.theta),
+      this.target.y + this.radius*Math.cos(this.phi),
+      this.target.z + this.radius*s*Math.cos(this.theta)
+    );
+    this.cam.lookAt(this.target);
+  };
+}
+
+/* ==================== DIRECT MANIPULATION (drag move + resize) ============ */
+/* Works for mouse AND touch (tablet) through unified Pointer Events.        */
+const MINDIM = 2;
+const partById = id => STATE.parts.find(p=>p.id===id);
+function halfX(p){ return p.shape==="box"? p.w/2 : (p.shape==="sphere"? p.r : p.r); }
+function halfY(p){ return p.shape==="box"? p.h/2 : (p.shape==="sphere"? p.r : p.h/2); }
+function halfZ(p){ return p.shape==="box"? p.d/2 : (p.shape==="sphere"? p.r : p.r); }
+
+// gizmo handle geometry/material (shared singletons; scaled per-handle each frame)
+const G_BOX  = new THREE.BoxGeometry(1,1,1);
+const G_OCTA = new THREE.OctahedronGeometry(0.72);
+const G_DISC = new THREE.CylinderGeometry(1.25,1.25,0.16,28);
+const HC = { x:0xff6f6f, y:0x7CE38B, z:0x5BA8FF, r:0xE3B85B, move:0x5BC8E0 };
+function gmat(c){ return new THREE.MeshBasicMaterial({color:c, depthTest:false, transparent:true, opacity:0.92}); }
+
+function clearGizmo(){
+  for(const c of [...gizmoGroup.children]){ gizmoGroup.remove(c); c.material?.dispose?.(); }
+}
+function addHandle(geo, role, color){
+  const m = new THREE.Mesh(geo, gmat(color));
+  m.userData = { handle:true, role };
+  m.renderOrder = role==="floor" ? 998 : 999;
+  gizmoGroup.add(m); return m;
+}
+function buildGizmo(p){
+  clearGizmo();
+  if(p.shape==="box"){
+    addHandle(G_BOX,"rx+",HC.x); addHandle(G_BOX,"rx-",HC.x);
+    addHandle(G_BOX,"ry+",HC.y); addHandle(G_BOX,"ry-",HC.y);
+    addHandle(G_BOX,"rz+",HC.z); addHandle(G_BOX,"rz-",HC.z);
+  } else if(p.shape==="sphere"){
+    addHandle(G_BOX,"radius",HC.r);
+  } else { // cylinder / cone
+    addHandle(G_BOX,"radius",HC.r);
+    addHandle(G_BOX,"ry+",HC.y); addHandle(G_BOX,"ry-",HC.y);
+  }
+  addHandle(G_OCTA,"lift",HC.move);   // vertical move
+  addHandle(G_DISC,"floor",HC.move);  // floor (XZ) move
+  gizmoGroup.visible = STATE.editMode && !!STATE.selId;
+  const mesh = meshById.get(p.id); if(mesh) syncGizmo(mesh);
+}
+function syncGizmo(mesh){
+  const p = partById(mesh.userData.partId); if(!p) return;
+  mesh.updateMatrixWorld();
+  const hx=halfX(p), hy=halfY(p), hz=halfZ(p);
+  const q=mesh.quaternion, c=mesh.position;
+  const camD = camera.position.distanceTo(c);
+  for(const h of gizmoGroup.children){
+    const role=h.userData.role, v=new THREE.Vector3();
+    if(role==="floor"){ h.position.set(c.x, 0.6, c.z); continue; }
+    if(role==="lift"){ v.set(0,hy,0).applyQuaternion(q).add(c); v.y += camD*0.05; h.position.copy(v); continue; }
+    if(role==="rx+") v.set(hx,0,0); else if(role==="rx-") v.set(-hx,0,0);
+    else if(role==="ry+") v.set(0,hy,0); else if(role==="ry-") v.set(0,-hy,0);
+    else if(role==="rz+") v.set(0,0,hz); else if(role==="rz-") v.set(0,0,-hz);
+    else if(role==="radius") v.set(hx,0,0);
+    v.applyQuaternion(q).add(c); h.position.copy(v);
+  }
+}
+function scaleGizmoToView(){
+  const mesh = meshById.get(STATE.selId); if(!mesh) return;
+  const k = camera.position.distanceTo(mesh.position)*0.018;
+  for(const h of gizmoGroup.children){ h.scale.setScalar(h.userData.role==="floor" ? k*1.7 : k); }
+}
+
+// closest parameter t on line (lineO + t*dir) to a ray — standard skew-line solve
+function closestParam(ray, lineO, dir){
+  const rO=ray.origin, rD=ray.direction;
+  const r = new THREE.Vector3().subVectors(lineO, rO);
+  const b = dir.dot(rD);
+  const d = dir.dot(r);
+  const e = rD.dot(r);
+  const denom = 1 - b*b;
+  if(Math.abs(denom) < 1e-6) return -d;            // axis ∥ ray → projection fallback
+  const s = (e - d*b)/denom;
+  return s*b - d;
+}
+function intersectPlaneY(ray, y){
+  const dy = ray.direction.y;
+  if(Math.abs(dy) < 1e-6) return null;
+  const t = (y - ray.origin.y)/dy;
+  if(t < 0) return null;
+  return ray.origin.clone().addScaledVector(ray.direction, t);
+}
+// rebuild a single mesh in place (cheap during drag)
+function applyPartTransform(p){
+  const mesh = meshById.get(p.id); if(!mesh) return;
+  const geo = makeGeometry(p);
+  mesh.geometry.dispose(); mesh.geometry = geo;
+  mesh.position.set(p.x,p.y,p.z);
+  mesh.rotation.set(p.rx*D2R, p.ry*D2R, p.rz*D2R);
+  mesh.updateMatrixWorld();
+}
+
+const MANIP = { active:false, mode:null, pid:null, pointerId:null,
+  origPos:null, outward:null, lineO:null, t0:0, origDim:0, dimKey:"w", planeY:0, grab:null };
+
+function startManip(handle, ray){
+  const mesh = meshById.get(STATE.selId); const p = partById(STATE.selId);
+  if(!mesh || !p) return false;
+  mesh.updateMatrixWorld();
+  const role = handle.userData.role;
+  MANIP.active=true; MANIP.pid=STATE.selId; MANIP.origPos=mesh.position.clone(); MANIP.role=role;
+
+  if(role==="floor"){ return startMoveXZ(mesh, ray); }
+
+  // axis in world space
+  let outward;
+  if(role==="lift"){ outward = new THREE.Vector3(0,1,0); }
+  else {
+    let local;
+    if(role[1]==="x"||role==="radius") local=new THREE.Vector3(1,0,0);
+    else if(role[1]==="y") local=new THREE.Vector3(0,1,0);
+    else local=new THREE.Vector3(0,0,1);
+    outward = local.applyQuaternion(mesh.quaternion).normalize();
+    if(role.endsWith("-")) outward.multiplyScalar(-1);
+  }
+  MANIP.outward = outward;
+  MANIP.lineO = handle.position.clone();
+  MANIP.t0 = closestParam(ray, MANIP.lineO, outward);
+
+  if(role==="radius"){ MANIP.mode="radius"; MANIP.origDim=p.r; }
+  else if(role==="lift"){ MANIP.mode="lift"; }
+  else {
+    MANIP.mode="resize";
+    MANIP.dimKey = p.shape==="box" ? (role[1]==="x"?"w":role[1]==="y"?"h":"d")
+                                   : (role[1]==="y"?"h":"r");
+    MANIP.origDim = p[MANIP.dimKey];
+  }
+  return true;
+}
+function startMoveXZ(mesh, ray){
+  MANIP.active=true; MANIP.mode="movexz"; MANIP.pid=STATE.selId;
+  MANIP.origPos=mesh.position.clone(); MANIP.planeY=mesh.position.y;
+  const G0=intersectPlaneY(ray, MANIP.planeY);
+  MANIP.grab = G0 ? {x:G0.x, z:G0.z} : null;
+  return true;
+}
+function dragManip(ray){
+  const p=partById(MANIP.pid), mesh=meshById.get(MANIP.pid);
+  if(!p || !mesh) return;
+  if(MANIP.mode==="movexz"){
+    const G=intersectPlaneY(ray, MANIP.planeY); if(!G || !MANIP.grab) return;
+    p.x = MANIP.origPos.x + (G.x-MANIP.grab.x);
+    p.z = MANIP.origPos.z + (G.z-MANIP.grab.z);
+  } else if(MANIP.mode==="lift"){
+    const delta = closestParam(ray, MANIP.lineO, MANIP.outward) - MANIP.t0;
+    p.y = Math.max(MANIP.origPos.y + delta, halfY(p));
+  } else if(MANIP.mode==="radius"){
+    const delta = closestParam(ray, MANIP.lineO, MANIP.outward) - MANIP.t0;
+    p.r = Math.max(MINDIM, MANIP.origDim + delta);
+  } else if(MANIP.mode==="resize"){
+    let delta = closestParam(ray, MANIP.lineO, MANIP.outward) - MANIP.t0;
+    let nd = MANIP.origDim + delta;
+    if(nd < MINDIM){ delta = MINDIM - MANIP.origDim; nd = MINDIM; }
+    p[MANIP.dimKey] = nd;
+    p.x = MANIP.origPos.x + MANIP.outward.x*delta/2;
+    p.y = MANIP.origPos.y + MANIP.outward.y*delta/2;
+    p.z = MANIP.origPos.z + MANIP.outward.z*delta/2;
+    if(p.y < halfY(p)) p.y = halfY(p);
+  }
+  applyPartTransform(p);
+  syncGizmo(mesh);
+}
+function endManip(commit){
+  if(!MANIP.active) return;
+  const pid = MANIP.pid;
+  MANIP.active=false; MANIP.mode=null; MANIP.pid=null; MANIP.pointerId=null; MANIP.grab=null;
+  if(commit){
+    rebuildHuman(); liveAnalyze(); renderEditor(); renderPartList();
+    const mesh=meshById.get(pid); if(mesh) syncGizmo(mesh);
+  }
+}
+
+/* ----------------------- unified pointer input ---------------------------- */
+function setupInput(){
+  const dom = renderer.domElement;
+  const vp  = document.getElementById("viewport");
+  const pointers = new Map();
+  let camMode=null, rotLast=null, panLast=null, pinchLast=0;
+  let press={moved:false,onEmpty:false,sx:0,sy:0};
+
+  function rayTo(cx,cy){
+    const r=dom.getBoundingClientRect();
+    pointer.x=((cx-r.left)/r.width)*2-1;
+    pointer.y=-((cy-r.top)/r.height)*2+1;
+    raycaster.setFromCamera(pointer, camera);
+    return raycaster.ray;
+  }
+  function hitHandle(cx,cy){
+    if(!gizmoGroup.visible) return null;
+    gizmoGroup.updateMatrixWorld(true);
+    rayTo(cx,cy);
+    const hits=raycaster.intersectObjects(gizmoGroup.children, false);
+    return hits.length ? hits[0].object : null;
+  }
+  function hitPart(cx,cy){
+    furnitureGroup.updateMatrixWorld(true);
+    rayTo(cx,cy);
+    const hits=raycaster.intersectObjects(furnitureGroup.children, true);
+    if(!hits.length) return null;
+    let o=hits[0].object; while(o && !o.userData.partId && o.parent) o=o.parent;
+    return (o && o.userData.partId) ? o.userData.partId : null;
+  }
+  function cursor(state){ vp.classList.remove("cur-grab","cur-grabbing","cur-move","cur-resize"); vp.classList.add("cur-"+state); }
+  const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+
+  dom.addEventListener("contextmenu", e=>e.preventDefault());
+  dom.addEventListener("wheel", e=>{ e.preventDefault(); controls.dolly(1+(e.deltaY>0?1:-1)*0.08); }, {passive:false});
+
+  dom.addEventListener("pointerdown", e=>{
+    try{ dom.setPointerCapture(e.pointerId); }catch(_){}
+    pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+
+    if(pointers.size===1){
+      press={moved:false, onEmpty:false, sx:e.clientX, sy:e.clientY};
+      // 1) grab a gizmo handle
+      if(STATE.editMode && STATE.selId){
+        const h=hitHandle(e.clientX,e.clientY);
+        if(h){ const ray=rayTo(e.clientX,e.clientY); if(startManip(h,ray)){ MANIP.pointerId=e.pointerId; cursor(h.userData.role==="floor"||h.userData.role==="lift"?"move":"resize"); return; } }
+      }
+      // 2) hit a part → select; in edit mode start moving it on the floor
+      const pid=hitPart(e.clientX,e.clientY);
+      if(pid){
+        if(pid!==STATE.selId) selectPart(pid);
+        if(STATE.editMode){ const mesh=meshById.get(pid); const ray=rayTo(e.clientX,e.clientY); startMoveXZ(mesh,ray); MANIP.pointerId=e.pointerId; cursor("move"); }
+        else { camMode="rot"; rotLast={x:e.clientX,y:e.clientY}; cursor("grabbing"); }
+        return;
+      }
+      // 3) empty space → orbit (or pan with right button / shift)
+      press.onEmpty=true;
+      if(e.button===2 || e.shiftKey){ camMode="pan"; panLast={x:e.clientX,y:e.clientY}; }
+      else { camMode="rot"; rotLast={x:e.clientX,y:e.clientY}; }
+      cursor("grabbing");
+    } else if(pointers.size===2){
+      // second finger → camera pan + pinch-zoom; abandon single-pointer manip/orbit
+      endManip(true); camMode="pinch";
+      const a=[...pointers.values()]; pinchLast=dist(a[0],a[1]); panLast=mid(a[0],a[1]);
+      cursor("move");
+    }
+  });
+
+  dom.addEventListener("pointermove", e=>{
+    if(!pointers.has(e.pointerId)){
+      // hover feedback only
+      if(pointers.size===0){
+        if(STATE.editMode && STATE.selId && hitHandle(e.clientX,e.clientY)) cursor("resize");
+        else if(STATE.editMode && hitPart(e.clientX,e.clientY)) cursor("move");
+        else cursor("grab");
+      }
+      return;
+    }
+    pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+
+    if(MANIP.active && e.pointerId===MANIP.pointerId){
+      dragManip(rayTo(e.clientX,e.clientY)); press.moved=true; return;
+    }
+    if(camMode==="pinch" && pointers.size>=2){
+      const a=[...pointers.values()];
+      const d=dist(a[0],a[1]); if(pinchLast>0) controls.dolly(pinchLast/Math.max(d,1)); pinchLast=d;
+      const m=mid(a[0],a[1]); if(panLast){ controls.pan(m.x-panLast.x, m.y-panLast.y); } panLast=m;
+      press.moved=true; return;
+    }
+    if(camMode==="rot" && pointers.size===1){
+      const dx=e.clientX-rotLast.x, dy=e.clientY-rotLast.y; rotLast={x:e.clientX,y:e.clientY};
+      if(Math.hypot(e.clientX-press.sx,e.clientY-press.sy)>4) press.moved=true;
+      controls.rotate(dx,dy); return;
+    }
+    if(camMode==="pan" && pointers.size===1){
+      const dx=e.clientX-panLast.x, dy=e.clientY-panLast.y; panLast={x:e.clientX,y:e.clientY};
+      press.moved=true; controls.pan(dx,dy); return;
+    }
+  });
+
+  function up(e){
+    if(!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    try{ dom.releasePointerCapture(e.pointerId); }catch(_){}
+    if(MANIP.active && e.pointerId===MANIP.pointerId){ endManip(true); }
+    if(pointers.size===0){
+      if(press.onEmpty && !press.moved){ selectPart(null); }
+      camMode=null; pinchLast=0; rotLast=panLast=null; cursor("grab");
+    } else if(pointers.size===1){
+      // dropped from two fingers back to one → resume orbit
+      const a=[...pointers.values()][0];
+      camMode="rot"; rotLast={x:a.x,y:a.y}; pinchLast=0;
+    }
+  }
+  dom.addEventListener("pointerup", up);
+  dom.addEventListener("pointercancel", up);
+  dom.addEventListener("pointerleave", e=>{ if(pointers.size===0) cursor("grab"); });
+}
+
+/* ----------------------- procedural wood texture -------------------------- */
+const texCache = {};
+function woodTexture(hex){
+  if(texCache[hex]) return texCache[hex];
+  try{
+    const c=document.createElement("canvas"); c.width=128; c.height=128;
+    const x=c.getContext("2d");
+    x.fillStyle=hex; x.fillRect(0,0,128,128);
+    const base=new THREE.Color(hex);
+    for(let i=0;i<46;i++){
+      const y=Math.random()*128, dark=Math.random()*0.18;
+      const cc=base.clone().multiplyScalar(1-dark);
+      x.strokeStyle=`rgba(${cc.r*255|0},${cc.g*255|0},${cc.b*255|0},${.25+Math.random()*.3})`;
+      x.lineWidth=.5+Math.random()*1.6;
+      x.beginPath();
+      x.moveTo(0,y);
+      for(let xx=0;xx<=128;xx+=16) x.lineTo(xx, y+Math.sin(xx*0.08+i)*2.2);
+      x.stroke();
+    }
+    const tx=new THREE.CanvasTexture(c);
+    tx.wrapS=tx.wrapT=THREE.RepeatWrapping; tx.repeat.set(1,1);
+    if(tx.encoding!==undefined) tx.encoding=THREE.sRGBEncoding;
+    texCache[hex]=tx; return tx;
+  }catch(_){ return null; }
+}
+
+function buildMaterial(mat){
+  const opts={ color:new THREE.Color(mat.color), roughness:mat.rough, metalness:mat.metal };
+  if(mat.op<1){ opts.transparent=true; opts.opacity=mat.op; }
+  const m=new THREE.MeshStandardMaterial(opts);
+  if(mat.type==="wood"){ const tx=woodTexture(mat.color); if(tx) m.map=tx; }
+  return m;
+}
+
+/* ----------------------- geometry per shape ------------------------------- */
+function makeGeometry(p){
+  if(p.shape==="box") return new THREE.BoxGeometry(p.w, p.h, p.d);
+  if(p.shape==="cylinder") return new THREE.CylinderGeometry(p.r, p.r, p.h, 40);
+  if(p.shape==="cone") return new THREE.ConeGeometry(p.r, p.h, 40);
+  if(p.shape==="sphere") return new THREE.SphereGeometry(p.r, 36, 24);
+  return new THREE.BoxGeometry(p.w||30,p.h||30,p.d||30);
+}
+const D2R = Math.PI/180;
+
+function rebuildFurniture(){
+  // clear
+  for(const c of [...furnitureGroup.children]){ furnitureGroup.remove(c); c.geometry?.dispose?.(); }
+  meshById.clear();
+  for(const p of STATE.parts){
+    const geo = makeGeometry(p);
+    const mat = buildMaterial(matById(p.material));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.position.set(p.x, p.y, p.z);
+    mesh.rotation.set(p.rx*D2R, p.ry*D2R, p.rz*D2R);
+    mesh.userData.partId = p.id;
+    furnitureGroup.add(mesh);
+    meshById.set(p.id, mesh);
+  }
+}
+
+/* =========================== ANTHROPOMETRICS ============================== */
+// ratios of stature H (cm). Mean adult proportions.
+const A = {
+  sittingHeight:0.520, eyeSit:0.450, shoulderSit:0.355, elbowRest:0.135, thighClear:0.072,
+  kneeSit:0.300, popliteal:0.250, buttockKnee:0.345, buttockPop:0.285, hipBreadth:0.195,
+  shoulderBreadth:0.255, footLen:0.152, headH:0.130, neckBase:0.870
+};
+const cm = (ratio,H)=> ratio*H;
+
+/* ----------------------- build seated mannequin --------------------------- */
+function getDims(p){
+  let w,h,d, halfH;
+  if(p.shape==="box"){ w=p.w; h=p.h; d=p.d; halfH=h/2; }
+  else if(p.shape==="sphere"){ w=h=d=2*p.r; halfH=p.r; }
+  else { w=d=2*p.r; h=p.h; halfH=h/2; } // cyl/cone
+  return { w, h, d, topY:p.y+halfH, botY:p.y-halfH, cx:p.x, frontZ:p.z+d/2, backZ:p.z-d/2, cz:p.z };
+}
+function findRole(role){ return STATE.parts.find(p=>p.role===role); }
+
+function rebuildHuman(){
+  for(const c of [...humanGroup.children]){ humanGroup.remove(c); c.geometry?.dispose?.(); }
+  humanGroup.visible = STATE.showHuman;
+  if(!STATE.showHuman) return;
+
+  const H = STATE.height;
+  const seat = findRole("seat");
+  const back = findRole("back");
+  const arm  = findRole("arm");
+
+  // skin material: translucent simulation mannequin
+  const skin = new THREE.MeshStandardMaterial({color:0x69b6cf, roughness:.6, metalness:.05, transparent:true, opacity:.9});
+  const skinDark = new THREE.MeshStandardMaterial({color:0x4f93ab, roughness:.6, metalness:.05, transparent:true, opacity:.9});
+
+  // anchor
+  let seatTop, seatCx, seatBackZ, seatFrontZ, seatDepth;
+  if(seat){ const s=getDims(seat); seatTop=s.topY; seatCx=s.cx; seatBackZ=s.backZ; seatFrontZ=s.frontZ; seatDepth=s.d; }
+  else { seatTop=45; seatCx=0; seatBackZ=-22; seatFrontZ=22; seatDepth=44; }
+
+  const popl = cm(A.popliteal,H);        // lower-leg length (floor→under-knee)
+  const thigh = cm(A.buttockPop,H);      // buttock→popliteal (hip→knee horizontal)
+  const torso = cm(A.shoulderSit,H);     // hip→shoulder
+  const headH = cm(A.headH,H);
+  const hipBreadth = cm(A.hipBreadth,H);
+  const shoulderBreadth = cm(A.shoulderBreadth,H);
+
+  // recline angle from backrest rotation; recline backward = top toward -Z = negative rot.x
+  let reclineDeg = 0;
+  if(back){ reclineDeg = Math.max(0, -back.rx); }
+  const r = reclineDeg*D2R;
+
+  // hip placement (buttocks near back of seat)
+  const hipY = seatTop + 6;
+  const hipZ = seatBackZ + Math.min(seatDepth*0.32, 16);
+
+  // knee height: thigh tries horizontal at hip; if foot would clip floor, raise knee
+  let kneeY = hipY;
+  let footBottom = kneeY - popl;
+  if(footBottom < 0){ kneeY = popl; footBottom = 0; }      // seat too low → knees up
+  const vdiff = kneeY - hipY;
+  const horiz = Math.sqrt(Math.max(thigh*thigh - vdiff*vdiff, 1));
+  const kneeZ = hipZ + horiz;
+  const legGap = seatTop - popl;                            // >0 dangling feet
+
+  // shoulder via recline
+  const shoulderY = hipY + Math.cos(r)*torso;
+  const shoulderZ = hipZ - Math.sin(r)*torso;
+  // head
+  const headCY = shoulderY + Math.cos(r)*(headH*0.55+4) + headH*0.5;
+  const headCZ = shoulderZ - Math.sin(r)*(headH*0.55+4);
+
+  const sx = hipBreadth/2;     // half hip width
+  const shx = shoulderBreadth/2;
+
+  // ---- helpers ----
+  function cylBetween(p1,p2,radius,mat){
+    const dir=new THREE.Vector3().subVectors(p2,p1); const len=dir.length();
+    const geo=new THREE.CylinderGeometry(radius,radius,len,16);
+    const m=new THREE.Mesh(geo,mat); m.castShadow=true;
+    m.position.copy(p1).add(p2).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
+    humanGroup.add(m); return m;
+  }
+  function ball(x,y,z,radius,mat){
+    const m=new THREE.Mesh(new THREE.SphereGeometry(radius,20,16),mat);
+    m.position.set(x,y,z); m.castShadow=true; humanGroup.add(m); return m;
+  }
+  function box(x,y,z,w,h,d,mat,rotX){
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+    m.position.set(x,y,z); if(rotX) m.rotation.x=rotX; m.castShadow=true; humanGroup.add(m); return m;
+  }
+
+  // pelvis
+  box(seatCx, hipY+2, hipZ, hipBreadth*0.96, 12, seatDepth*0.4, skinDark, 0);
+  // torso (lean)
+  const torsoMid = new THREE.Vector3(seatCx, (hipY+shoulderY)/2, (hipZ+shoulderZ)/2);
+  const torsoBox = new THREE.Mesh(new THREE.BoxGeometry(shoulderBreadth*0.78, torso, cm(0.10,H)), skin);
+  torsoBox.position.copy(torsoMid); torsoBox.rotation.x = r; torsoBox.castShadow=true; humanGroup.add(torsoBox);
+  // neck + head
+  ball(seatCx, headCY, headCZ, headH*0.5, skin);
+  cylBetween(new THREE.Vector3(seatCx,shoulderY,shoulderZ), new THREE.Vector3(seatCx,headCY-headH*0.45,headCZ), cm(0.026,H), skinDark);
+
+  // legs (both sides)
+  for(const side of [-1,1]){
+    const hip=new THREE.Vector3(seatCx+side*sx*0.7, hipY, hipZ);
+    const knee=new THREE.Vector3(seatCx+side*sx*0.7, kneeY, kneeZ);
+    const foot=new THREE.Vector3(seatCx+side*sx*0.7, footBottom+3, kneeZ);
+    cylBetween(hip,knee, cm(0.038,H), skin);            // thigh
+    cylBetween(knee,foot, cm(0.032,H), skin);           // shank
+    ball(knee.x,knee.y,knee.z, cm(0.034,H), skinDark);  // knee
+    // foot
+    box(foot.x, footBottom+2, kneeZ+cm(A.footLen,H)*0.32, cm(0.05,H), 5, cm(A.footLen,H), skinDark,0);
+  }
+
+  // arms
+  let armTopY = arm ? getDims(arm).topY : null;
+  for(const side of [-1,1]){
+    const sh=new THREE.Vector3(seatCx+side*shx*0.85, shoulderY-3, shoulderZ);
+    let elbowY = hipY+6, elbowZ = hipZ+8;
+    let hand;
+    if(armTopY!=null){ // rest forearm on armrest
+      elbowY = armTopY+3; elbowZ = hipZ+2;
+      hand = new THREE.Vector3(sh.x, armTopY+3, hipZ+ Math.min(seatDepth*0.5,22));
+    } else {
+      hand = new THREE.Vector3(sh.x, hipY+4, hipZ+ cm(0.13,H));
+    }
+    const elbow=new THREE.Vector3(sh.x, elbowY, elbowZ);
+    cylBetween(sh,elbow, cm(0.03,H), skin);       // upper arm
+    cylBetween(elbow,hand, cm(0.026,H), skin);    // forearm
+    ball(hand.x,hand.y,hand.z, cm(0.03,H), skinDark);
+  }
+
+  humanGroup.userData = { legGap, reclineDeg };
+}
+
+/* =========================== ERGONOMIC ENGINE ============================= */
+const STATUS = {good:0,warn:1,bad:2,na:3};
+const statusColor = s => ({good:"#3FB950",warn:"#E3A008",bad:"#F85149",na:"#5C6675"}[s]);
+const worst = (a,b)=> (STATUS[a]>STATUS[b]?a:b);
+
+// classify by abs delta with good/warn tolerances (cm). asymmetric handled by caller via msg.
+function classify(delta, tolGood, tolWarn){
+  const a=Math.abs(delta);
+  if(a<=tolGood) return "good";
+  if(a<=tolWarn) return "warn";
+  return "bad";
+}
+
+function runErgonomics(){
+  const H = STATE.height, use = STATE.useCase;
+  const seat = findRole("seat");
+  const result = { score:null, verdict:"", findings:[], zones:{}, recs:[], needSeat:!seat };
+  const ZONES = ["neck","shoulder","uback","lumbar","hip","thigh","knee","leg","elbow","wrist"];
+  ZONES.forEach(z=> result.zones[z] = {status:"na", msgs:[]});
+  const touch=(z,st,msg)=>{ const Z=result.zones[z]; Z.status=worst(Z.status,st); if(msg && !Z.msgs.includes(msg)) Z.msgs.push(msg); };
+
+  if(!seat){ STATE.lastResult=result; return result; }
+
+  const s = getDims(seat);
+  const findings=[]; const weighted=[]; // {w,frac}
+  const back = findRole("back"), arm = findRole("arm"), top = findRole("top"), head = findRole("head"), foot = findRole("foot");
+
+  const idealAngle = use==="lounge"?108 : use==="dining"?100 : 96;
+
+  /* --- 1. SEAT HEIGHT --- */
+  {
+    const meas = s.topY;
+    const ideal = cm(A.popliteal,H);                 // feet flat
+    const st = classify(meas-ideal, 2.5, 5.5);
+    const high = meas>ideal;
+    let msg = st==="good" ? L("座高合适，双脚可平放地面、大腿基本水平。","Seat height lets feet rest flat with thighs near-horizontal.")
+      : high ? L(`座面偏高 ${(+(meas-ideal)).toFixed(0)}cm，双脚悬空、大腿前缘受压，影响腿部血液循环。`,`Seat ${(meas-ideal).toFixed(0)}cm too high — feet dangle and the front of the thighs is compressed, restricting circulation.`)
+             : L(`座面偏低 ${(ideal-meas).toFixed(0)}cm，膝高于髋，体重压在坐骨上、腰背前倾受力，久坐易累。`,`Seat ${(ideal-meas).toFixed(0)}cm too low — knees rise above hips, loading the sit-bones and lower back.`);
+    findings.push(F("seatHeight", L("座面高度","Seat height"), st, meas, ideal, [ideal-2.5,ideal+2.5], msg));
+    weighted.push({w:25, frac:frac(st)});
+    touch("thigh", high?st:"good", high?msg:null);
+    touch("knee", st, msg);
+    touch("leg", high?st:"good", high?msg:null);
+    if(!high) touch("lumbar", st, msg);
+    if(high && st!=="good") result.recs.push(R(L("把座面高度降到","Lower seat height to"), `${ideal.toFixed(0)} cm`, L("（≈ 腘窝高度），让双脚平放。","(≈ popliteal height) so feet rest flat.")));
+    if(!high && st!=="good") result.recs.push(R(L("把座面高度提高到","Raise seat height to"), `${ideal.toFixed(0)} cm`, L("，让大腿恢复水平、减轻坐骨压力。","to bring thighs level and offload the sit-bones.")));
+  }
+
+  /* --- 2. SEAT DEPTH --- */
+  {
+    const meas = s.d;
+    const ideal = cm(A.buttockPop,H) - 4;            // clearance behind knee
+    const st = classify(meas-ideal, 3, 6.5);
+    const deep = meas>ideal;
+    let msg = st==="good" ? L("座深合适，大腿得到支撑且膝后留有间隙。","Seat depth supports the thighs while leaving clearance behind the knees.")
+      : deep ? L(`座面过深 ${(meas-ideal).toFixed(0)}cm，膝窝被边缘顶压，或被迫前滑导致腰部离开靠背、失去支撑。`,`Seat ${(meas-ideal).toFixed(0)}cm too deep — the edge presses behind the knees, or the user slides forward and loses lumbar contact.`)
+             : L(`座面过浅 ${(ideal-meas).toFixed(0)}cm，大腿支撑不足，体感像坐在边缘。`,`Seat ${(ideal-meas).toFixed(0)}cm too shallow — thighs are under-supported, feeling perched on the edge.`);
+    findings.push(F("seatDepth", L("座面深度","Seat depth"), st, meas, ideal, [ideal-3,ideal+3], msg));
+    weighted.push({w:18, frac:frac(st)});
+    touch("knee", deep?st:"good", deep?msg:null);
+    touch("thigh", deep?"good":st, deep?null:msg);
+    if(deep) touch("lumbar", st, msg);
+    if(st!=="good") result.recs.push(R(L("把座面深度调整到","Set seat depth to"), `${ideal.toFixed(0)} cm`, L("，膝后约留 2–3 指间隙。","leaving ~2–3 fingers behind the knee.")));
+  }
+
+  /* --- 3. SEAT WIDTH --- */
+  {
+    const meas = s.w;
+    const idealMin = cm(A.hipBreadth,H) + 10;        // hip breadth + clearance
+    const st = meas>=idealMin ? "good" : (meas>=idealMin-5 ? "warn":"bad");
+    let msg = st==="good" ? L("座宽充裕，臀部两侧有活动余量。","Seat is wide enough for the hips with room to shift.")
+      : L(`座面偏窄 ${(idealMin-meas).toFixed(0)}cm，臀部两侧受挤压、无法变换姿势。`,`Seat ${(idealMin-meas).toFixed(0)}cm too narrow — the hips are pinched and can't shift posture.`);
+    findings.push(F("seatWidth", L("座面宽度","Seat width"), st, meas, idealMin, [idealMin,idealMin+12], msg));
+    weighted.push({w:7, frac:frac(st)});
+    touch("hip", st, msg);
+    if(st!=="good") result.recs.push(R(L("把座面宽度加大到至少","Widen seat to at least"), `${idealMin.toFixed(0)} cm`, "."));
+  }
+
+  /* --- 4. BACKREST: angle + lumbar --- */
+  if(back){
+    const bd = getDims(back);
+    const recline = Math.max(0, -back.rx);
+    const angle = 90 + recline;
+    const stA = classify(angle-idealAngle, 4, 10);
+    const backTopAboveSeat = bd.topY - s.topY;       // backrest reach above seat
+    const coversLumbar = backTopAboveSeat >= cm(0.18,H);
+    const coversShoulder = backTopAboveSeat >= cm(A.shoulderSit,H)*0.92;
+    const coversHead = (head!=null) || backTopAboveSeat >= cm(A.sittingHeight,H)*0.9;
+
+    let lumbarSt = coversLumbar ? "good" : "warn";
+    let angMsg = stA==="good" ? L(`靠背角 ${angle.toFixed(0)}° 与“${useName()}”场景匹配。`,`Backrest at ${angle.toFixed(0)}° suits the ${useName()} use case.`)
+      : (angle<idealAngle ? L(`靠背 ${angle.toFixed(0)}° 偏直立，${use==='lounge'?'休闲场景下久坐易疲劳。':'长时间使用支撑略显不足。'}`,`Backrest ${angle.toFixed(0)}° is upright; ${use==='lounge'?'tiring for lounging.':'support is a bit lacking over time.'}`)
+                            : L(`靠背 ${angle.toFixed(0)}° 后仰过多，${use==='office'?'伏案办公时视线与手臂会前够、肩颈代偿。':'用餐/办公时不便。'}`,`Backrest ${angle.toFixed(0)}° reclines too far; ${use==='office'?'desk work forces forward reach and neck/shoulder strain.':'awkward for dining/desk tasks.'}`));
+    const lumMsg = coversLumbar ? L("靠背覆盖到腰椎，能托住腰部自然前凸。","Backrest reaches the lumbar region, supporting the natural curve.")
+                                : L("靠背过矮、未触及腰椎，腰部缺乏支撑容易塌陷。","Backrest is too low to reach the lumbar spine — the lower back lacks support and tends to slump.");
+
+    const st = worst(stA, lumbarSt);
+    findings.push(F("backrest", L("靠背角度与腰托","Backrest angle & lumbar"), st, angle, idealAngle, [idealAngle-4,idealAngle+4], angMsg+" "+lumMsg, [L("靠背到座面高","reach above seat")+`: ${backTopAboveSeat.toFixed(0)}cm`]));
+    weighted.push({w:20, frac:frac(st)});
+    touch("lumbar", lumbarSt, lumMsg);
+    touch("uback", coversShoulder?"good":"warn", coversShoulder?null:L("靠背未达肩部，上背缺少倚靠。","Backrest stops below the shoulders; upper back is unsupported."));
+    if(stA!=="good") touch("lumbar", stA, angMsg);
+    if(use==="lounge") touch("neck", coversHead?"good":"warn", coversHead?null:L("躺椅缺少头枕，后仰时颈部悬空。","No headrest on a recliner — the neck is unsupported when reclined."));
+
+    if(stA!=="good") result.recs.push(R(L("把靠背后仰角调到","Set backrest recline so the angle is"), `${idealAngle}°`, L(`（“${useName()}”场景的理想区间）。`,`(ideal for ${useName()}).`)));
+    if(!coversLumbar) result.recs.push(R(L("增加靠背高度，使其至少到座面以上","Raise backrest to at least"), `${cm(0.18,H).toFixed(0)} cm`, L(" 以托住腰椎，或加装腰托。","above the seat to support the lumbar, or add a lumbar pad.")));
+    if(use==="lounge" && !coversHead) result.recs.push(R(L("为躺椅增加头枕，高度到座面以上","Add a headrest reaching"), `${cm(A.sittingHeight,H).toFixed(0)} cm`, L(" 附近。","above the seat.")));
+  } else {
+    findings.push(F("backrest", L("靠背","Backrest"), "bad", null, null, null, L("没有靠背 — 腰背与上身完全失去支撑，不适合久坐。","No backrest — the back and torso are entirely unsupported; unsuitable for sustained sitting.")));
+    weighted.push({w:20, frac:0.1});
+    touch("lumbar","bad",L("缺少靠背，腰部无支撑。","No backrest to support the lower back."));
+    touch("uback","bad",null);
+    result.recs.push(R(L("增加一块靠背","Add a backrest"), "", L("，至少覆盖到腰椎高度。","reaching at least the lumbar region.")));
+  }
+
+  /* --- 5. ARMREST --- */
+  {
+    const armNeeded = use!=="dining"; // dining: optional
+    if(arm){
+      const ad=getDims(arm);
+      const meas = ad.topY - s.topY;                 // above seat
+      const ideal = cm(A.elbowRest,H);
+      const st = classify(meas-ideal, 2.5, 5.5);
+      const high = meas>ideal;
+      let msg = st==="good" ? L("扶手高度合适，肘部约 90° 自然搁放、肩部放松。","Armrest height lets the elbow rest near 90° with relaxed shoulders.")
+        : high ? L(`扶手偏高 ${(meas-ideal).toFixed(0)}cm，迫使耸肩，肩颈长期紧张。`,`Armrest ${(meas-ideal).toFixed(0)}cm too high — shoulders shrug, causing neck/shoulder tension.`)
+               : L(`扶手偏低 ${(ideal-meas).toFixed(0)}cm，需侧倾找支撑、易含胸驼背。`,`Armrest ${(ideal-meas).toFixed(0)}cm too low — the user leans to reach it and tends to slouch.`);
+      findings.push(F("armrest", L("扶手高度","Armrest height"), st, meas, ideal, [ideal-2.5,ideal+2.5], msg));
+      weighted.push({w: armNeeded?10:5, frac:frac(st)});
+      touch("elbow", st, msg);
+      touch("shoulder", st, msg);
+      if(high) touch("neck", st, msg);
+      if(st!=="good") result.recs.push(R(L("把扶手高度调到座面以上","Set armrest height to"), `${ideal.toFixed(0)} cm`, L(" 附近（肘部 90°）。","above the seat (elbow ~90°).")));
+    } else if(armNeeded){
+      findings.push(F("armrest", L("扶手","Armrest"), "warn", null, null, null, L("没有扶手 — 前臂得不到支撑，肩颈承担手臂重量，长时间易疲劳。","No armrests — the forearms aren't supported, so the shoulders carry the arms' weight and fatigue over time.")));
+      weighted.push({w:10, frac:0.5});
+      touch("elbow","warn",L("缺少扶手支撑前臂。","No armrest to support the forearms."));
+      touch("shoulder","warn",null);
+      result.recs.push(R(L("增加扶手，高度约座面以上","Add armrests at about"), `${cm(A.elbowRest,H).toFixed(0)} cm`, L("。","above the seat.")));
+    }
+  }
+
+  /* --- 6. DESK / TABLE --- */
+  {
+    const deskNeeded = use==="office";
+    if(top){
+      const td=getDims(top);
+      const meas = td.topY;
+      const ideal = s.topY + cm(A.elbowRest,H);      // surface at seated elbow height
+      const st = classify(meas-ideal, 3, 7);
+      const high = meas>ideal;
+      let msg = st==="good" ? L("桌面接近坐姿肘高，前臂可平放、肩颈放松。","Surface sits at seated elbow height — forearms rest level and the neck stays relaxed.")
+        : high ? L(`桌面偏高 ${(meas-ideal).toFixed(0)}cm，需耸肩抬腕，肩颈与手腕受累。`,`Surface ${(meas-ideal).toFixed(0)}cm too high — shoulders shrug and wrists extend, straining neck and wrists.`)
+               : L(`桌面偏低 ${(ideal-meas).toFixed(0)}cm，需弓背低头，颈椎与上背受压。`,`Surface ${(ideal-meas).toFixed(0)}cm too low — the user hunches and drops the head, loading the neck and upper back.`);
+      findings.push(F("desk", L("桌面高度","Tabletop height"), st, meas, ideal, [ideal-3,ideal+3], msg));
+      weighted.push({w:12, frac:frac(st)});
+      touch("shoulder", st, msg); touch("neck", st, msg); touch("wrist", st, msg); touch("elbow", worst("good",st), null);
+      if(st!=="good") result.recs.push(R(L("把桌面高度调到","Set tabletop height to"), `${ideal.toFixed(0)} cm`, L("（= 座高 + 坐姿肘高）。","(= seat height + seated elbow height).")));
+    } else if(deskNeeded){
+      findings.push(F("desk", L("桌面","Tabletop"), "na", null, null, null, L("办公场景未放置桌面 — 添加一块功能角色为“桌面”的板即可评估桌椅高度配合。","Office use without a tabletop — add a panel tagged \"Tabletop\" to assess desk-to-chair fit.")));
+    }
+  }
+
+  /* --- dangling-feet / footrest cross-check (from human pose) --- */
+  {
+    const legGap = humanGroup.userData?.legGap ?? (s.topY - cm(A.popliteal,H));
+    if(legGap > 4 && !foot){
+      touch("leg","warn",L("双脚悬空 — 建议加脚凳支撑。","Feet dangle — a footrest would help."));
+      result.recs.push(R(L("加一个脚凳，高度约","Add a footrest ~"), `${legGap.toFixed(0)} cm`, L(" 以托住悬空的双脚。","high to support the dangling feet.")));
+    }
+  }
+
+  // ----- score -----
+  let wsum=0, fsum=0;
+  for(const x of weighted){ wsum+=x.w; fsum+=x.w*x.frac; }
+  const score = wsum>0 ? Math.round(100*fsum/wsum) : 0;
+  result.score = score;
+  result.verdict = score>=85 ? L("人体工学表现优秀","Excellent ergonomics")
+    : score>=70 ? L("总体良好，仍有优化空间","Good overall, room to refine")
+    : score>=50 ? L("存在明显不适，建议调整","Noticeable discomfort — adjust")
+    : L("人体工学问题较多","Significant ergonomic issues");
+  result.findings = findings.sort((a,b)=> STATUS[b.status]-STATUS[a.status]);
+  STATE.lastResult = result;
+  return result;
+
+  // local helpers
+  function frac(st){ return st==="good"?1: st==="warn"?0.5: st==="bad"?0.12:0.2; }
+  function F(id,label,status,meas,ideal,range,msg,extra){ return {id,label,status,meas,ideal,range,msg,extra:extra||[]}; }
+  function R(a,b,c){ return {a,b,c}; }
+  function L(zh,en){ return LANG==="zh"?zh:en; }
+  function useName(){ return LANG==="zh" ? ({office:"办公",dining:"餐椅",lounge:"休闲"}[use]) : ({office:"office",dining:"dining",lounge:"lounge"}[use]); }
+}
+function L(zh,en){ return LANG==="zh"?zh:en; } // global mirror for UI
+
+/* =========================== UI RENDERING ================================= */
+function renderPartList(){
+  const list = document.getElementById("partList");
+  document.getElementById("partCount").textContent = STATE.parts.length;
+  if(!STATE.parts.length){ list.innerHTML = `<div class="empty">${t("no_part")}</div>`; return; }
+  list.innerHTML = "";
+  for(const p of STATE.parts){
+    const mat=matById(p.material);
+    const el=document.createElement("div");
+    el.className="pitem"+(p.id===STATE.selId?" sel":"");
+    el.innerHTML=`<span class="sw" style="background:${mat.color}"></span>
+      <span class="nm">${esc(p.name)}</span>
+      <span class="rl">${roleLabel(p.role)}</span>
+      <button class="x" title="delete">✕</button>`;
+    el.querySelector(".nm").onclick = ()=> selectPart(p.id);
+    el.querySelector(".sw").onclick = ()=> selectPart(p.id);
+    el.querySelector(".x").onclick = (e)=>{ e.stopPropagation(); deletePart(p.id); };
+    list.appendChild(el);
+  }
+}
+
+function renderEditor(){
+  const box=document.getElementById("editor");
+  const p = STATE.parts.find(x=>x.id===STATE.selId);
+  if(!p){ box.innerHTML=`<div class="section"><div class="empty">${t("no_sel")}</div></div>`; return; }
+
+  // dimension fields by shape
+  let dimHTML="";
+  if(p.shape==="box"){
+    dimHTML = sliderRow("w",t("width"),p.w,4,160)+sliderRow("h",t("height"),p.h,1,160)+sliderRow("d",t("depth"),p.d,4,160);
+  } else if(p.shape==="sphere"){
+    dimHTML = sliderRow("r",t("radius"),p.r,1,60);
+  } else {
+    dimHTML = sliderRow("r",t("radius"),p.r,1,60)+sliderRow("h",t("height"),p.h,1,160);
+  }
+
+  // material swatches
+  let matHTML = MATERIALS.map(m=>`<div class="mat ${m.id===p.material?'on':''}" data-mat="${m.id}" style="background:${swatchBg(m)}"><span class="tip">${LANG==='zh'?m.cn:m.en}</span></div>`).join("");
+
+  // role options
+  let roleOpts = ROLES.map(r=>`<option value="${r}" ${r===p.role?'selected':''}>${roleLabel(r)}</option>`).join("");
+
+  // backrest recline helper
+  let reclineHTML="";
+  if(p.role==="back"){
+    const recline = Math.max(0,-p.rx);
+    reclineHTML = `<div class="field"><label>${t("recline")}</label>
+      <div class="num"><input type="range" id="recline" min="0" max="35" step="1" value="${recline}">
+      <span class="val" id="reclineV">${recline.toFixed(0)}°</span></div></div>`;
+  }
+
+  box.innerHTML = `
+    <div class="section">
+      <div class="field"><label>${t("name")}</label><input type="text" id="fName" value="${esc(p.name)}"></div>
+      <div class="field"><label>${t("role")}</label><select id="fRole">${roleOpts}</select></div>
+    </div>
+    <div class="section">
+      <div class="slabel">${t("dims")}</div>
+      ${dimHTML}
+      ${reclineHTML}
+    </div>
+    <div class="section">
+      <div class="slabel">${t("transform")}</div>
+      <div class="grid3">
+        <div><div class="axislab">X</div><input type="number" id="px" value="${p.x.toFixed(0)}"></div>
+        <div><div class="axislab">Y</div><input type="number" id="py" value="${p.y.toFixed(0)}"></div>
+        <div><div class="axislab">Z</div><input type="number" id="pz" value="${p.z.toFixed(0)}"></div>
+      </div>
+      <div class="grid3" style="margin-top:7px">
+        <div><div class="axislab">RX°</div><input type="number" id="rx" value="${p.rx.toFixed(0)}"></div>
+        <div><div class="axislab">RY°</div><input type="number" id="ry" value="${p.ry.toFixed(0)}"></div>
+        <div><div class="axislab">RZ°</div><input type="number" id="rz" value="${p.rz.toFixed(0)}"></div>
+      </div>
+    </div>
+    <div class="section">
+      <div class="slabel">${t("material")}</div>
+      <div class="mats">${matHTML}</div>
+    </div>`;
+
+  // bind
+  box.querySelector("#fName").oninput = e=>{ p.name=e.target.value; renderPartList(); };
+  box.querySelector("#fRole").onchange = e=>{ p.role=e.target.value; renderPartList(); renderEditor(); rebuildHuman(); liveAnalyze(); };
+  ["w","h","d","r"].forEach(k=>{ const el=box.querySelector("#f_"+k); if(el){ const v=box.querySelector("#v_"+k);
+    el.oninput=()=>{ p[k]=+el.value; v.textContent=fmt(+el.value); rebuildFurniture(); rebuildHuman(); liveAnalyze(); }; }});
+  ["px","py","pz"].forEach((id,i)=>{ const key=["x","y","z"][i]; const el=box.querySelector("#"+id);
+    el.onchange=()=>{ p[key]=+el.value||0; rebuildFurniture(); rebuildHuman(); liveAnalyze(); }; });
+  ["rx","ry","rz"].forEach(id=>{ const key=id; const el=box.querySelector("#"+id);
+    el.onchange=()=>{ p[key]=+el.value||0; rebuildFurniture(); rebuildHuman(); liveAnalyze(); if(p.role==='back') renderEditor(); }; });
+  const rec=box.querySelector("#recline");
+  if(rec){ const rv=box.querySelector("#reclineV"); rec.oninput=()=>{ p.rx=-(+rec.value); rv.textContent=(+rec.value).toFixed(0)+"°";
+    box.querySelector("#rx").value=p.rx.toFixed(0); rebuildFurniture(); rebuildHuman(); liveAnalyze(); }; }
+  box.querySelectorAll(".mat").forEach(el=> el.onclick=()=>{ p.material=el.dataset.mat; rebuildFurniture(); renderEditor(); renderPartList(); });
+}
+
+function sliderRow(key,label,val,min,max){
+  return `<div class="field"><label>${label}</label>
+    <div class="num"><input type="range" id="f_${key}" min="${min}" max="${max}" step="0.5" value="${val}">
+    <span class="val" id="v_${key}">${fmt(val)}</span></div></div>`;
+}
+const fmt = v => (Math.round(v*10)/10)+" cm";
+
+function swatchBg(m){
+  if(m.type==="wood") return `repeating-linear-gradient(90deg, ${m.color}, ${shade(m.color,-12)} 3px, ${m.color} 6px)`;
+  if(m.type==="metal") return `linear-gradient(135deg, ${shade(m.color,18)}, ${m.color} 45%, ${shade(m.color,-16)})`;
+  if(m.type==="glass") return `linear-gradient(135deg, rgba(174,219,224,.6), rgba(120,170,180,.25))`;
+  if(m.type==="mesh") return `repeating-linear-gradient(45deg, ${m.color}, ${m.color} 2px, ${shade(m.color,12)} 2px, ${shade(m.color,12)} 4px)`;
+  return m.color;
+}
+function shade(hex,amt){ const c=new THREE.Color(hex); const f=amt>0?(1-amt/100):(1+amt/100); c.multiplyScalar(f); return "#"+c.getHexString(); }
+
+/* ----------------------- results panel ------------------------------------ */
+function renderResults(){
+  const box=document.getElementById("results");
+  const res=STATE.lastResult;
+  if(!res){ box.innerHTML=`<div class="bodymap-wrap"><div style="flex:1" class="empty" >${t("findings_none")}</div></div>`; return; }
+  if(res.needSeat){ box.innerHTML=`<div class="finding status-warn" style="margin-top:14px"><div class="fh"><span class="pill" style="background:${statusColor('warn')}"></span><span class="pn">${L("缺少座面","Seat missing")}</span></div><div class="fb">${t("need_seat")}</div></div>`; return; }
+
+  // gauge
+  const score=res.score;
+  const col = score>=85?"#3FB950": score>=70?"#5BC8E0": score>=50?"#E3A008":"#F85149";
+  const C=2*Math.PI*40, off=C*(1-score/100);
+  let html = `
+  <div class="gauge-wrap">
+    <div class="gauge">
+      <svg width="92" height="92" viewBox="0 0 92 92">
+        <circle cx="46" cy="46" r="40" fill="none" stroke="#222b36" stroke-width="8"/>
+        <circle cx="46" cy="46" r="40" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round"
+          stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/>
+      </svg>
+      <div class="center"><span class="score" style="color:${col}">${score}</span><span class="smax">/ 100</span></div>
+    </div>
+    <div class="verdict">
+      <div class="vt" style="color:${col}">${res.verdict}</div>
+      <div class="vd">${t("verdict_label")} · ${L("场景","scene")}: ${({office:t("use_office"),dining:t("use_dining"),lounge:t("use_lounge")}[STATE.useCase])} · ${STATE.height}cm</div>
+    </div>
+  </div>`;
+
+  // body map + legend
+  html += `<div class="bodymap-wrap">
+    <div class="bodymap">${bodyMapSVG(res.zones)}</div>
+    <div class="legend">
+      <div class="li"><span class="ld" style="background:${statusColor('good')}"></span>${t("legend_good")}</div>
+      <div class="li"><span class="ld" style="background:${statusColor('warn')}"></span>${t("legend_warn")}</div>
+      <div class="li"><span class="ld" style="background:${statusColor('bad')}"></span>${t("legend_bad")}</div>
+      <div class="li"><span class="ld" style="background:${statusColor('na')}"></span>${t("legend_na")}</div>
+    </div>
+  </div>`;
+
+  // findings
+  html += `<div class="findings">`;
+  for(const f of res.findings){
+    const stTxt = {good:t("legend_good"),warn:t("legend_warn"),bad:t("legend_bad"),na:t("legend_na")}[f.status];
+    let metric="";
+    if(f.meas!=null && f.ideal!=null){
+      const delta=f.meas-f.ideal;
+      metric=`<div class="fmetric"><span>${t("measured")}: <b>${f.meas.toFixed(0)}${f.id==='backrest'?'°':'cm'}</b></span>
+        <span>${t("ideal")}: <b>${f.ideal.toFixed(0)}${f.id==='backrest'?'°':'cm'}</b></span>
+        <span>${t("delta")}: <b style="color:${statusColor(f.status)}">${delta>=0?'+':''}${delta.toFixed(0)}${f.id==='backrest'?'°':'cm'}</b></span>
+        ${f.range?`<span>${t("range")}: ${f.range[0].toFixed(0)}–${f.range[1].toFixed(0)}</span>`:''}
+        ${f.extra.map(x=>`<span>${x}</span>`).join("")}</div>`;
+    } else if(f.extra.length){ metric=`<div class="fmetric">${f.extra.map(x=>`<span>${x}</span>`).join("")}</div>`; }
+    html += `<div class="finding status-${f.status}">
+      <div class="fh"><span class="pill" style="background:${statusColor(f.status)}"></span>
+        <span class="pn">${f.label}</span>
+        <span class="ps status-${f.status}">${stTxt}</span></div>
+      <div class="fb">${f.msg}${metric}</div></div>`;
+  }
+  html += `</div>`;
+
+  // construction recommendations
+  if(res.recs.length){
+    html += `<div class="recs"><div class="rh"><span>⚙</span>${t("rec_title")}</div><ul>`;
+    res.recs.forEach((r,i)=> html += `<li><span class="ix">${String(i+1).padStart(2,'0')}</span><span class="rt">${r.a} <b>${r.b}</b>${r.c}</span></li>`);
+    html += `</ul></div>`;
+  }
+
+  box.innerHTML = html;
+
+  // body-zone click → scroll to matching finding (best-effort)
+  box.querySelectorAll(".zone").forEach(z=>{
+    z.onclick=()=>{ const zid=z.dataset.zone; const Z=res.zones[zid];
+      if(Z && Z.msgs.length){ flashZoneMsg(zid, Z); } };
+  });
+}
+
+function flashZoneMsg(zid, Z){
+  // brief tooltip via title already; could expand. For now no-op highlight.
+}
+
+/* ----------------------- SVG body map ------------------------------------- */
+function bodyMapSVG(zones){
+  const c = z => statusColor(zones[z]?.status || "na");
+  const lbl = z => zones[z]?.msgs?.length ? "\n• "+zones[z].msgs.join("\n• ") : "";
+  // front-view stylized humanoid, 132x300 viewbox
+  return `<svg viewBox="0 0 132 300" width="132" height="300" style="overflow:visible">
+    <!-- head/neck -->
+    <g class="zone" data-zone="neck"><title>${t("z_neck")}${lbl("neck")}</title>
+      <circle cx="66" cy="26" r="16" fill="${c("neck")}"/>
+      <rect x="59" y="40" width="14" height="12" rx="4" fill="${c("neck")}"/>
+    </g>
+    <!-- shoulders -->
+    <g class="zone" data-zone="shoulder"><title>${t("z_shoulder")}${lbl("shoulder")}</title>
+      <rect x="36" y="50" width="60" height="16" rx="8" fill="${c("shoulder")}"/>
+    </g>
+    <!-- upper back / chest -->
+    <g class="zone" data-zone="uback"><title>${t("z_uback")}${lbl("uback")}</title>
+      <rect x="44" y="64" width="44" height="40" rx="9" fill="${c("uback")}"/>
+    </g>
+    <!-- lumbar -->
+    <g class="zone" data-zone="lumbar"><title>${t("z_lumbar")}${lbl("lumbar")}</title>
+      <rect x="46" y="102" width="40" height="34" rx="8" fill="${c("lumbar")}"/>
+    </g>
+    <!-- hips -->
+    <g class="zone" data-zone="hip"><title>${t("z_hip")}${lbl("hip")}</title>
+      <path d="M44 134 H88 L92 158 Q66 168 40 158 Z" fill="${c("hip")}"/>
+    </g>
+    <!-- arms / elbows -->
+    <g class="zone" data-zone="elbow"><title>${t("z_elbow")}${lbl("elbow")}</title>
+      <rect x="24" y="66" width="13" height="62" rx="6.5" fill="${c("elbow")}"/>
+      <rect x="95" y="66" width="13" height="62" rx="6.5" fill="${c("elbow")}"/>
+    </g>
+    <!-- wrists -->
+    <g class="zone" data-zone="wrist"><title>${t("z_wrist")}${lbl("wrist")}</title>
+      <circle cx="30.5" cy="134" r="7" fill="${c("wrist")}"/>
+      <circle cx="101.5" cy="134" r="7" fill="${c("wrist")}"/>
+    </g>
+    <!-- thighs -->
+    <g class="zone" data-zone="thigh"><title>${t("z_thigh")}${lbl("thigh")}</title>
+      <rect x="42" y="160" width="19" height="56" rx="9" fill="${c("thigh")}"/>
+      <rect x="71" y="160" width="19" height="56" rx="9" fill="${c("thigh")}"/>
+    </g>
+    <!-- knees -->
+    <g class="zone" data-zone="knee"><title>${t("z_knee")}${lbl("knee")}</title>
+      <circle cx="51.5" cy="222" r="9" fill="${c("knee")}"/>
+      <circle cx="80.5" cy="222" r="9" fill="${c("knee")}"/>
+    </g>
+    <!-- legs/feet -->
+    <g class="zone" data-zone="leg"><title>${t("z_leg")}${lbl("leg")}</title>
+      <rect x="45" y="230" width="13" height="50" rx="6.5" fill="${c("leg")}"/>
+      <rect x="74" y="230" width="13" height="50" rx="6.5" fill="${c("leg")}"/>
+      <path d="M45 280 h16 v8 h-22 z" fill="${c("leg")}"/>
+      <path d="M87 280 h-16 v8 h22 z" fill="${c("leg")}"/>
+    </g>
+  </svg>`;
+}
+
+/* =========================== ACTIONS ====================================== */
+function addPart(shape){
+  const id=nextId();
+  const base = { id, shape, name:defaultName(shape), role: defaultRole(shape), material: defaultMat(shape),
+    x:0, y:50, z:0, rx:0, ry:0, rz:0, w:44, h:4, d:44, r:3 };
+  if(shape==="box"){ base.w=44; base.h=4; base.d=44; base.y=46; }
+  if(shape==="cylinder"){ base.r=3; base.h=44; base.y=22; }
+  if(shape==="sphere"){ base.r=4; base.y=4; }
+  if(shape==="cone"){ base.r=8; base.h=20; base.y=10; }
+  STATE.parts.push(base);
+  rebuildFurniture(); selectPart(id); rebuildHuman(); liveAnalyze();
+}
+const defaultName = s => ({box:L("板/方块","Panel"),cylinder:L("圆柱","Cylinder"),sphere:L("球","Sphere"),cone:L("锥","Cone")}[s]);
+const defaultRole = s => s==="cylinder"?"leg" : s==="box"?"decor":"decor";
+const defaultMat = s => s==="cylinder"?"steel":"oak";
+
+function deletePart(id){
+  STATE.parts = STATE.parts.filter(p=>p.id!==id);
+  rebuildFurniture();
+  if(STATE.selId===id) selectPart(null); else { renderPartList(); renderEditor(); }
+  rebuildHuman(); liveAnalyze();
+}
+function selectPart(id){
+  STATE.selId=id;
+  selBox.visible = !!id;
+  if(id){ const p=partById(id); if(p) buildGizmo(p); }
+  else { clearGizmo(); gizmoGroup.visible=false; }
+  renderPartList(); renderEditor();
+}
+let analyzeTimer=null;
+function liveAnalyze(){
+  if(!STATE.lastResult) return;        // only auto-refresh once user has run it
+  clearTimeout(analyzeTimer);
+  analyzeTimer=setTimeout(()=>{ runErgonomics(); renderResults(); }, 120);
+}
+
+/* ----------------------- templates ---------------------------------------- */
+function loadTemplate(key){
+  UID=1; STATE.parts=[]; STATE.selId=null;
+  const P=(o)=>{ const id=nextId(); STATE.parts.push(Object.assign({id,rx:0,ry:0,rz:0,w:44,h:4,d:44,r:3,role:"decor",material:"oak",name:""},o)); return id; };
+
+  if(key==="office"){
+    STATE.useCase="office";
+    P({name:L("座面","Seat"),shape:"box",role:"seat",material:"grayfab",x:0,y:46,z:0,w:46,h:5,d:46});
+    P({name:L("靠背","Backrest"),shape:"box",role:"back",material:"mesh",x:0,y:74,z:-21,w:44,h:52,d:4,rx:-9});
+    P({name:L("左扶手","Left arm"),shape:"box",role:"arm",material:"blkplastic",x:-25,y:64,z:0,w:4,h:3,d:30});
+    P({name:L("右扶手","Right arm"),shape:"box",role:"arm",material:"blkplastic",x:25,y:64,z:0,w:4,h:3,d:30});
+    P({name:L("中柱","Column"),shape:"cylinder",role:"leg",material:"aluminum",x:0,y:30,z:0,r:3,h:32});
+    for(const a of [0,72,144,216,288]){ const rad=a*Math.PI/180; P({name:"leg",shape:"box",role:"leg",material:"blkplastic",x:Math.sin(rad)*24,y:7,z:Math.cos(rad)*24,w:5,h:4,d:24,ry:a}); }
+  }
+  else if(key==="dining"){
+    STATE.useCase="dining";
+    P({name:L("座面","Seat"),shape:"box",role:"seat",material:"oak",x:0,y:45,z:0,w:42,h:4,d:42});
+    P({name:L("靠背","Backrest"),shape:"box",role:"back",material:"oak",x:0,y:70,z:-20,w:40,h:46,d:3,rx:-5});
+    for(const[sx,sz] of [[-18,-18],[18,-18],[-18,18],[18,18]]) P({name:"leg",shape:"box",role:"leg",material:"walnut",x:sx,y:22,z:sz,w:4,h:44,d:4});
+  }
+  else if(key==="lounge"){
+    STATE.useCase="lounge";
+    P({name:L("座面","Seat"),shape:"box",role:"seat",material:"brnleather",x:0,y:40,z:0,w:52,h:8,d:52});
+    P({name:L("靠背","Backrest"),shape:"box",role:"back",material:"brnleather",x:0,y:74,z:-24,w:50,h:64,d:8,rx:-20});
+    P({name:L("头枕","Headrest"),shape:"box",role:"head",material:"brnleather",x:0,y:104,z:-30,w:40,h:16,d:8,rx:-20});
+    P({name:L("左扶手","Left arm"),shape:"box",role:"arm",material:"brnleather",x:-28,y:54,z:2,w:6,h:10,d:48});
+    P({name:L("右扶手","Right arm"),shape:"box",role:"arm",material:"brnleather",x:28,y:54,z:2,w:6,h:10,d:48});
+    for(const[sx,sz] of [[-22,-22],[22,-22],[-22,22],[22,22]]) P({name:"leg",shape:"cylinder",role:"leg",material:"walnut",x:sx,y:18,z:sz,r:2.5,h:36});
+  }
+  else if(key==="stool"){
+    STATE.useCase="dining";
+    P({name:L("座面","Seat"),shape:"cylinder",role:"seat",material:"birch",x:0,y:66,z:0,r:18,h:5});
+    for(const[sx,sz] of [[-13,-13],[13,-13],[-13,13],[13,13]]) P({name:"leg",shape:"cylinder",role:"leg",material:"steel",x:sx,y:33,z:sz,r:1.6,h:64});
+    P({name:L("踏环","Foot ring"),shape:"box",role:"foot",material:"steel",x:0,y:22,z:0,w:30,h:2,d:2});
+  }
+  else if(key==="deskset"){
+    STATE.useCase="office";
+    P({name:L("座面","Seat"),shape:"box",role:"seat",material:"bluefab",x:0,y:46,z:0,w:46,h:5,d:46});
+    P({name:L("靠背","Backrest"),shape:"box",role:"back",material:"bluefab",x:0,y:74,z:-21,w:44,h:50,d:4,rx:-8});
+    P({name:L("中柱","Column"),shape:"cylinder",role:"leg",material:"aluminum",x:0,y:30,z:0,r:3,h:32});
+    P({name:L("桌面","Tabletop"),shape:"box",role:"top",material:"walnut",x:0,y:67,z:34,w:120,h:4,d:60});
+    for(const[sx,sz] of [[-55,8],[55,8],[-55,60],[55,60]]) P({name:"desk leg",shape:"box",role:"decor",material:"steel",x:sx,y:33,z:sz,w:4,h:66,d:4});
+  }
+  rebuildFurniture(); syncUseSeg(); rebuildHuman();
+  runErgonomics(); renderResults(); renderPartList(); selectPart(null);
+}
+
+/* ----------------------- export ------------------------------------------- */
+function exportMenu(){
+  const items=[
+    {label:t("save_json"), fn:saveJSON},
+    {label:t("snapshot"), fn:snapshot},
+    {label:t("load_json"), fn:loadJSON},
+  ];
+  simpleMenu(document.getElementById("btnExport"), items);
+}
+function saveJSON(){
+  const data=JSON.stringify({v:1, useCase:STATE.useCase, height:STATE.height, parts:STATE.parts}, null, 2);
+  downloadBlob(new Blob([data],{type:"application/json"}), "ergoforge-design.json");
+}
+function loadJSON(){
+  const inp=document.createElement("input"); inp.type="file"; inp.accept=".json,application/json";
+  inp.onchange=()=>{ const f=inp.files[0]; if(!f) return; const rd=new FileReader();
+    rd.onload=()=>{ try{ const d=JSON.parse(rd.result); STATE.parts=d.parts||[]; STATE.useCase=d.useCase||"office"; STATE.height=d.height||170;
+      UID = STATE.parts.reduce((m,p)=>Math.max(m, (+(p.id||"p0").slice(1)||0)),0)+1;
+      document.getElementById("hHeight").value=STATE.height; document.getElementById("hHeightV").textContent=STATE.height+" cm";
+      syncUseSeg(); rebuildFurniture(); rebuildHuman(); runErgonomics(); renderResults(); renderPartList(); selectPart(null);
+    }catch(err){ alert(L("文件无法解析。","Could not parse file.")); } };
+    rd.readAsText(f); };
+  inp.click();
+}
+function snapshot(){ renderer.render(scene,camera); renderer.domElement.toBlob(b=> downloadBlob(b,"ergoforge-view.png")); }
+function downloadBlob(blob,name){ const u=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=u; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(u),1500); }
+
+function templatesMenu(){
+  const keys=[["office",t("tpl_office")],["dining",t("tpl_dining")],["lounge",t("tpl_lounge")],["stool",t("tpl_stool")],["deskset",t("tpl_deskset")]];
+  simpleMenu(document.getElementById("btnTemplates"), keys.map(([k,lab])=>({label:lab, fn:()=>loadTemplate(k)})));
+}
+
+/* simple dropdown menu */
+let openMenu=null;
+function simpleMenu(anchor, items){
+  if(openMenu){ openMenu.remove(); openMenu=null; }
+  const r=anchor.getBoundingClientRect();
+  const m=document.createElement("div");
+  m.style.cssText=`position:fixed;top:${r.bottom+6}px;left:${Math.min(r.left,window.innerWidth-220)}px;z-index:100;background:#1a212a;border:1px solid #2a323d;border-radius:9px;box-shadow:0 12px 30px rgba(0,0,0,.5);overflow:hidden;min-width:200px;padding:5px`;
+  items.forEach(it=>{ const b=document.createElement("button");
+    b.textContent=it.label; b.style.cssText="display:block;width:100%;text-align:left;background:transparent;border:0;color:#E6EDF3;padding:9px 11px;font-size:12.5px;border-radius:6px;cursor:pointer;font-family:inherit";
+    b.onmouseenter=()=>b.style.background="#222b36"; b.onmouseleave=()=>b.style.background="transparent";
+    b.onclick=()=>{ it.fn(); m.remove(); openMenu=null; }; m.appendChild(b); });
+  document.body.appendChild(m); openMenu=m;
+  setTimeout(()=> document.addEventListener("mousedown", function h(e){ if(!m.contains(e.target)){ m.remove(); openMenu=null; document.removeEventListener("mousedown",h);} }),0);
+}
+
+/* ----------------------- toggles & lang ----------------------------------- */
+function syncUseSeg(){ document.querySelectorAll("#useseg button").forEach(b=> b.classList.toggle("on", b.dataset.use===STATE.useCase)); }
+function applyLang(){
+  document.querySelectorAll("[data-i]").forEach(el=>{ const k=el.getAttribute("data-i"); el.innerHTML=t(k); });
+  document.documentElement.lang = LANG==="zh"?"zh-CN":"en";
+  renderPartList(); renderEditor(); if(STATE.lastResult){ runErgonomics(); } renderResults();
+}
+
+/* =========================== WIRE-UP ====================================== */
+function bindUI(){
+  document.querySelectorAll("[data-add]").forEach(b=> b.onclick=()=> addPart(b.dataset.add));
+  document.querySelectorAll("#useseg button").forEach(b=> b.onclick=()=>{ STATE.useCase=b.dataset.use; syncUseSeg(); if(STATE.lastResult){ runErgonomics(); renderResults(); } });
+  document.querySelectorAll("#langseg button").forEach(b=> b.onclick=()=>{ LANG=b.dataset.lang; document.querySelectorAll("#langseg button").forEach(x=>x.classList.toggle("on",x===b)); applyLang(); });
+
+  const hh=document.getElementById("hHeight"), hv=document.getElementById("hHeightV");
+  hh.oninput=()=>{ STATE.height=+hh.value; hv.textContent=hh.value+" cm"; rebuildHuman(); if(STATE.lastResult){ runErgonomics(); renderResults(); } };
+
+  document.getElementById("btnRun").onclick=()=>{ runErgonomics(); renderResults(); };
+  document.getElementById("btnTemplates").onclick=templatesMenu;
+  document.getElementById("btnExport").onclick=exportMenu;
+
+  const th=document.getElementById("tgHuman"); th.onclick=()=>{ STATE.showHuman=!STATE.showHuman; th.classList.toggle("on",STATE.showHuman); rebuildHuman(); };
+  const tg=document.getElementById("tgGrid"); tg.onclick=()=>{ STATE.showGrid=!STATE.showGrid; tg.classList.toggle("on",STATE.showGrid); gridHelper.visible=STATE.showGrid; };
+  const te=document.getElementById("tgEdit"); te.onclick=()=>{
+    STATE.editMode=!STATE.editMode; te.classList.toggle("on",STATE.editMode);
+    if(STATE.editMode){ if(STATE.selId){ buildGizmo(partById(STATE.selId)); } }
+    else { clearGizmo(); gizmoGroup.visible=false; }
+  };
+}
+
+const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* =========================== BOOT ========================================= */
+window.addEventListener("DOMContentLoaded", ()=>{
+  initThree();
+  bindUI();
+  applyLang();
+  loadTemplate("office");   // start with a working example
+});
+</script>
+</body>
+</html>
